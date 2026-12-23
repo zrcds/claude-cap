@@ -79,8 +79,11 @@ sealed class ClaudeWebScraper : IDisposable
         var env = await CoreWebView2Environment.CreateAsync(null, DataFolder);
         _controller = await env.CreateCoreWebView2ControllerAsync(hwnd);
         _controller.IsVisible = false;
-        _controller.Bounds    = new System.Drawing.Rectangle(0, 0, 900, 680);
         _wv = _controller.CoreWebView2;
+
+        // The WebView2 control does not follow its host window on its own.
+        _host.Resized        += (_, _) => FitWebViewToWindow();
+        _host.ScalingChanged += (_, _) => FitWebViewToWindow();
 
         Logger.Log("WebView2: ready");
 
@@ -517,9 +520,9 @@ sealed class ClaudeWebScraper : IDisposable
 #if WINDOWS
         _host.Title         = "Claude Cap — Sign in to claude.ai";
         _host.ShowInTaskbar = true;
-        _controller.Bounds    = new System.Drawing.Rectangle(0, 0, (int)_host.Width, (int)_host.Height);
         _controller.IsVisible = true;
         _host.Show();
+        FitWebViewToWindow();
         _host.Activate();
 #elif MACOS
         _macWindow.Title = "Claude Cap — Sign in to claude.ai";
@@ -527,6 +530,18 @@ sealed class ClaudeWebScraper : IDisposable
         _macWindow.MakeKeyAndOrderFront(null);
 #endif
     }
+
+#if WINDOWS
+    // Controller bounds are physical pixels; Avalonia sizes are DPI-independent units.
+    private void FitWebViewToWindow()
+    {
+        var size  = _host.ClientSize;
+        var scale = _host.RenderScaling;
+        _controller.Bounds = new System.Drawing.Rectangle(
+            0, 0, (int)Math.Ceiling(size.Width * scale), (int)Math.Ceiling(size.Height * scale));
+        Logger.Log($"Scraper: webview fit client={size} scale={scale} bounds={_controller.Bounds}");
+    }
+#endif
 
     private void HideWindow()
     {
